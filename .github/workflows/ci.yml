@@ -12,9 +12,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
+        # One runner per binary the formula serves: macOS arm64 and x64, Linux x64 and arm64.
+        os: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
+      # The arm64 Linux image ships without Homebrew; every other image has it.
+      - name: Install Homebrew
+        if: runner.os == 'Linux' && runner.arch == 'ARM64'
+        run: |
+          if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+          fi
       # Checks the branch out as the tap chesterbrains/tap, so everything below reads the formula under test.
       - uses: Homebrew/actions/setup-homebrew@main
       - name: Formula present
@@ -35,10 +43,12 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    # One promotion at a time: a release and a manual run close together must not interleave.
+    # One promotion at a time, in arrival order: a release and a manual run close together must not interleave,
+    # and none of several waiting promotions is cancelled.
     concurrency:
       group: promote
       cancel-in-progress: false
+      queue: max
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
