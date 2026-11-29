@@ -32,8 +32,10 @@ jobs:
           if [ -f "$tap/Formula/translify.rb" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
       # Only a pull request made before the first formula has nothing to install.
       - if: steps.formula.outputs.present == 'true'
+        # Style is run on the formula, not the whole tap: on the tap it also lints this file with a bundled
+        # actionlint that does not know the concurrency `queue` key yet.
         run: |
-          brew style chesterbrains/tap
+          brew style chesterbrains/tap/translify
           brew audit --strict chesterbrains/tap/translify
           brew install chesterbrains/tap/translify
           brew test chesterbrains/tap/translify
