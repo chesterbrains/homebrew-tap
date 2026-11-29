@@ -1,0 +1,61 @@
+name: CI
+# The gate between a new formula and brew users. The CLI's release pushes bump/translify-<version>; this installs
+# and tests that branch on real machines, and only a green run moves main, which is what Homebrew serves.
+on:
+  push:
+    branches: ['bump/**']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Checks the branch out as the tap chesterbrains/tap, so everything below reads the formula under test.
+      - uses: Homebrew/actions/setup-homebrew@main
+      - name: Formula present
+        id: formula
+        run: |
+          tap="$(brew --repository chesterbrains/tap)"
+          if [ -f "$tap/Formula/translify.rb" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
+      # Only a pull request made before the first formula has nothing to install.
+      - if: steps.formula.outputs.present == 'true'
+        run: |
+          brew style chesterbrains/tap
+          brew audit --strict chesterbrains/tap/translify
+          brew install chesterbrains/tap/translify
+          brew test chesterbrains/tap/translify
+  promote:
+    needs: check
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/bump/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    # One promotion at a time: a release and a manual run close together must not interleave.
+    concurrency:
+      group: promote
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fast-forward main
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          git fetch origin main
+          # Deleted only while it still points at the commit this run checked: a retry may have replaced it.
+          drop() { git push --force-with-lease="refs/heads/$BRANCH:$GITHUB_SHA" origin ":refs/heads/$BRANCH" || true; }
+          if git diff --quiet origin/main HEAD; then
+            echo "main already holds this formula; nothing to promote."
+            drop
+            exit 0
+          fi
+          # Never forced: a branch cut from an older main is refused, and the bump is run again.
+          git merge-base --is-ancestor origin/main HEAD \
+            || { echo "$BRANCH is not ahead of main; run the bump again." >&2; exit 1; }
+          git push origin HEAD:refs/heads/main
+          drop
