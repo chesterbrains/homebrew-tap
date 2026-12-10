@@ -5,23 +5,23 @@ class Translify < Formula
 
   on_macos do
     on_arm do
-      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.0/translify-darwin-arm64"
-      sha256 "8759fabb34a89251c7b4f646c20e1fd8a17b5410886c860ca6db28f285d90cae"
+      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.1/translify-darwin-arm64"
+      sha256 "687053670d62899b24ce2947c52f0589f52933be72b67dcb435d5054b563a1a4"
     end
     on_intel do
-      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.0/translify-darwin-x64"
-      sha256 "504576c1faaec23f64e80bf9f1e1029830e520c61fca69a3d811aff43cc948e2"
+      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.1/translify-darwin-x64"
+      sha256 "9fe6a9667e22701024730ecd7de70e1baeb947e4e15de2db6fdfafdf27b31844"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.0/translify-linux-arm64"
-      sha256 "8a53e05f7cc3b8d8b260c5e2cadc028f19e572eabfa0e831de8e3c34f78f03c5"
+      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.1/translify-linux-arm64"
+      sha256 "6941df842c79b218c8969f2e42478b4909cc912758587373a108039c2df9ba6c"
     end
     on_intel do
-      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.0/translify-linux-x64"
-      sha256 "e2c354d81c79e445936274dcd4500bf43c1a062a1e292a4f77715f074eefb736"
+      url "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.1/translify-linux-x64"
+      sha256 "5006eb617fc119c49df0a1ff03a714bc0b1efc88402be3b1caf4104bc5b41ddc"
     end
   end
 
