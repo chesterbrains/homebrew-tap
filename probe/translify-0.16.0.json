@@ -1,0 +1,18 @@
+{
+    "version": "0.16.0",
+    "description": "Push, pull and publish Translify translations from your repository",
+    "homepage": "https://github.com/chesterbrains/translify-cli",
+    "license": "MIT",
+    "architecture": {
+        "64bit": {
+            "url": "https://github.com/chesterbrains/translify-cli/releases/download/v0.16.0/translify-windows-x64.exe",
+            "hash": "c0e3704811dac8858857b65cdbaaa4d3e68ee99d9e53f2f6df649ec59fc0d98c"
+        }
+    },
+    "bin": [
+        [
+            "translify-windows-x64.exe",
+            "translify"
+        ]
+    ]
+}

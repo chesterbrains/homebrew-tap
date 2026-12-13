@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   check:
+    if: false # probe branch only: the brew jobs have nothing to say here
     strategy:
       fail-fast: false
       matrix:
@@ -78,6 +79,16 @@ jobs:
           if (-not $shim.StartsWith((Join-Path $HOME 'scoop\shims'))) { throw "translify resolves to $shim, not to Scoop's shim" }
           $got = (translify --version).Trim()
           if ($got -ne $want) { throw "translify --version printed '$got', the manifest says '$want'" }
+      - name: PROBE what a rollback does to a machine that has the newer version
+        run: |
+          Copy-Item probe/translify-0.16.0.json bucket/translify.json -Force
+          git -c user.name=probe -c user.email=probe@localhost commit -q -a -m "back to 0.16.0"
+          "--- scoop update"; scoop update
+          "--- scoop status"; scoop status
+          "--- scoop update translify"; scoop update translify
+          "--- AFTER ROLLBACK: $(translify --version)"
+          "--- scoop update *"; scoop update *
+          "--- AFTER UPDATE ALL: $(translify --version)"
   promote:
     needs: [check, scoop]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/bump/')
