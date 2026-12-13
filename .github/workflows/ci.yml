@@ -31,7 +31,8 @@ jobs:
         run: |
           tap="$(brew --repository chesterbrains/tap)"
           if [ -f "$tap/Formula/translify.rb" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; fi
-      # Only a pull request made before the first formula has nothing to install.
+      # Only a pull request made before the first formula has nothing to install. A bump that lacks the formula
+      # or the manifest is stopped by the scoop job, which reads both.
       - if: steps.formula.outputs.present == 'true'
         # Style is run on the formula, not the whole tap: on the tap it also lints this file with a bundled
         # actionlint that does not know the concurrency `queue` key yet.
@@ -43,11 +44,14 @@ jobs:
   scoop:
     # The manifest serves one binary, x64; this is the hosted image that runs it natively.
     runs-on: windows-latest
+    # An installer or a download that hangs must not hold promote, and with it the brew bump, for hours.
+    timeout-minutes: 15
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - name: Manifest present
         id: manifest
         env:
@@ -56,10 +60,19 @@ jobs:
           if (Test-Path bucket/translify.json) { "present=true" >> $env:GITHUB_OUTPUT; exit 0 }
           # A pull request made before the first manifest has nothing to install. A bump never lacks it.
           if ($env:EVENT -eq 'push') { throw 'This bump has no bucket/translify.json; the CLI release job writes it beside the formula.' }
+      # A bump written by an older release workflow carries a new formula and inherits main's manifest. Each
+      # file is fine on its own, so only this comparison stops brew and Scoop from serving two versions.
+      - name: Formula and manifest point at the same version
+        if: steps.manifest.outputs.present == 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = (Get-Content bucket/translify.json -Raw | ConvertFrom-Json).version
+          $formula = @([regex]::Matches((Get-Content Formula/translify.rb -Raw), 'releases/download/v(\d+\.\d+\.\d+)/') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+          if ($formula.Count -ne 1 -or $formula[0] -ne $manifest) { throw "The formula points at '$($formula -join ', ')', the manifest at '$manifest': a bump moves both or neither." }
       - name: Install Scoop
         if: steps.manifest.outputs.present == 'true'
         run: |
-          Invoke-RestMethod get.scoop.sh -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
+          Invoke-RestMethod https://get.scoop.sh -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
           # Hosted runners are elevated, which the installer refuses without this switch.
           & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
           Join-Path $HOME 'scoop\shims' >> $env:GITHUB_PATH
@@ -74,7 +87,9 @@ jobs:
           scoop bucket add chesterbrains "file:///$($env:GITHUB_WORKSPACE -replace '\\', '/')"
           scoop install chesterbrains/translify
           # Scoop can print ERROR and still exit 0: the proof is the command it was meant to create.
-          $shim = (Get-Command translify).Source
+          $command = Get-Command translify -ErrorAction SilentlyContinue
+          if (-not $command) { throw 'Scoop did not create the translify command; its own error is in the output above.' }
+          $shim = $command.Source
           if (-not $shim.StartsWith((Join-Path $HOME 'scoop\shims'))) { throw "translify resolves to $shim, not to Scoop's shim" }
           $got = (translify --version).Trim()
           if ($got -ne $want) { throw "translify --version printed '$got', the manifest says '$want'" }
@@ -101,7 +116,7 @@ jobs:
           # Deleted only while it still points at the commit this run checked: a retry may have replaced it.
           drop() { git push --force-with-lease="refs/heads/$BRANCH:$GITHUB_SHA" origin ":refs/heads/$BRANCH" || true; }
           if git diff --quiet origin/main HEAD; then
-            echo "main already holds this formula; nothing to promote."
+            echo "main already holds this version; nothing to promote."
             drop
             exit 0
           fi
