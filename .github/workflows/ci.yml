@@ -1,6 +1,7 @@
 name: CI
-# The gate between a new formula and brew users. The CLI's release pushes bump/translify-<version>; this installs
-# and tests that branch on real machines, and only a green run moves main, which is what Homebrew serves.
+# The gate between a new release and the people who install it with Homebrew or Scoop. The CLI's release pushes
+# bump/translify-<version>, carrying the formula and the Scoop manifest; this installs and tests that branch on
+# real machines, and only a fully green run moves main, which is what both package managers serve.
 on:
   push:
     branches: ['bump/**']
@@ -39,8 +40,46 @@ jobs:
           brew audit --strict chesterbrains/tap/translify
           brew install chesterbrains/tap/translify
           brew test chesterbrains/tap/translify
+  scoop:
+    # The manifest serves one binary, x64; this is the hosted image that runs it natively.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Manifest present
+        id: manifest
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if (Test-Path bucket/translify.json) { "present=true" >> $env:GITHUB_OUTPUT; exit 0 }
+          # A pull request made before the first manifest has nothing to install. A bump never lacks it.
+          if ($env:EVENT -eq 'push') { throw 'This bump has no bucket/translify.json; the CLI release job writes it beside the formula.' }
+      - name: Install Scoop
+        if: steps.manifest.outputs.present == 'true'
+        run: |
+          Invoke-RestMethod get.scoop.sh -OutFile "$env:RUNNER_TEMP\install-scoop.ps1"
+          # Hosted runners are elevated, which the installer refuses without this switch.
+          & "$env:RUNNER_TEMP\install-scoop.ps1" -RunAsAdmin
+          Join-Path $HOME 'scoop\shims' >> $env:GITHUB_PATH
+      - name: Install from this branch and compare versions
+        if: steps.manifest.outputs.present == 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $want = (Get-Content bucket/translify.json -Raw | ConvertFrom-Json).version
+          # The checkout itself is the bucket, so the repository layout is what gets installed from. A pull
+          # request is checked out detached, and Scoop refreshes a bucket with a pull, which needs a branch.
+          git switch --quiet -C gate
+          scoop bucket add chesterbrains "file:///$($env:GITHUB_WORKSPACE -replace '\\', '/')"
+          scoop install chesterbrains/translify
+          # Scoop can print ERROR and still exit 0: the proof is the command it was meant to create.
+          $shim = (Get-Command translify).Source
+          if (-not $shim.StartsWith((Join-Path $HOME 'scoop\shims'))) { throw "translify resolves to $shim, not to Scoop's shim" }
+          $got = (translify --version).Trim()
+          if ($got -ne $want) { throw "translify --version printed '$got', the manifest says '$want'" }
   promote:
-    needs: check
+    needs: [check, scoop]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/bump/')
     runs-on: ubuntu-latest
     permissions:
