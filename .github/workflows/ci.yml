@@ -68,7 +68,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $want = (Get-Content bucket/translify.json -Raw | ConvertFrom-Json).version
-          # The checkout itself is the bucket, so the repository layout is what gets installed from.
+          # The checkout itself is the bucket, so the repository layout is what gets installed from. A pull
+          # request is checked out detached, and Scoop refreshes a bucket with a pull, which needs a branch.
+          git switch --quiet -C gate
           scoop bucket add chesterbrains "file:///$($env:GITHUB_WORKSPACE -replace '\\', '/')"
           scoop install chesterbrains/translify
           # Scoop can print ERROR and still exit 0: the proof is the command it was meant to create.
